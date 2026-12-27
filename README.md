@@ -4,34 +4,32 @@ Project thực hành Design-for-Test (DFT) trên một ALU 8-bit có thanh ghi �
 
 ## Mục lục
 
-1. [Tóm tắt kết quả](#1-tóm-tắt-kết-quả)
-2. [Thiết kế ALU](#2-thiết-kế-alu)
-3. [Schematic](#3-schematic)
-4. [Luồng thực hiện](#4-luồng-thực-hiện)
-5. [Cấu trúc thư mục](#5-cấu-trúc-thư-mục)
-6. [Cài đặt công cụ](#6-cài-đặt-công-cụ)
-7. [Hướng dẫn chạy và log dẫn chứng](#7-hướng-dẫn-chạy-và-log-dẫn-chứng)
-8. [Mô phỏng lỗi stuck-at](#8-mô-phỏng-lỗi-stuck-at)
-9. [Các cải tiến đã hoàn thành & Hạn chế hiện tại](#9-các-cải-tiến-đã-hoàn-thành--hạn-chế-hiện-tại)
+ 1. [Tóm tắt kết quả](#1-tóm-tắt-kết-quả)
+ 2. [Thiết kế ALU](#2-thiết-kế-alu)
+ 3. [Schematic](#3-schematic)
+ 4. [Luồng thực hiện](#4-luồng-thực-hiện)
+ 5. [Cấu trúc thư mục](#5-cấu-trúc-thư-mục)
+ 6. [Cài đặt công cụ](#6-cài-đặt-công-cụ)
+ 7. [Hướng dẫn chạy và log dẫn chứng](#7-hướng-dẫn-chạy-và-log-dẫn-chứng)
+ 8. [Mô phỏng lỗi stuck-at](#8-mô-phỏng-lỗi-stuck-at)
+ 9. [Các cải tiến đã hoàn thành & Hạn chế hiện tại](#9-các-cải-tiến-đã-hoàn-thành--hạn-chế-hiện-tại)
 10. [Hướng phát triển](#10-hướng-phát-triển)
-
----
 
 ## 1. Tóm tắt kết quả
 
 | Hạng mục | Kết quả | Log |
-|---|---|---|
+| :--- | :--- | :--- |
 | Mô phỏng RTL | 9/9 test PASS | [rtl_sim.log](log/rtl_sim.log) |
 | Tổng hợp generic | 255 cell, gồm 28 flip-flop | [synth_generic.log](log/synth_generic.log) |
 | Tổng hợp SKY130 (trước scan) | 160 cell, diện tích 1477.67 µm² | [synth_sky130.log](log/synth_sky130.log) |
 | Scan insertion | 28 FF chia 4 chain, mỗi chain 7 FF | [scan_generic.log](log/scan_generic.log), [scan_insert.log](log/scan_insert.log) |
 | Kiểm tra liên tục scan chain | 4/4 chain PASS | [scan_sim.log](log/scan_sim.log) |
-| ATPG (PODEM, seed 42) | 548/548 fault, coverage 100%, 33 pattern | [podem_atpg.log](log/podem_atpg.log) |
-| Mô phỏng ATPG Full-Scan (Generic) | **PASS=33 \| FAIL=0** | [atpg_scan_golden.log](log/atpg_scan_golden.log) |
-| Mô phỏng ATPG Full-Scan (SKY130 GLS) | **PASS=33 \| FAIL=0** | [sky130_gl_sim.log](log/sky130_gl_sim.log) |
-| Mô phỏng lỗi Stuck-at / Multi-fault | Phát hiện `MISMATCH` trên mọi lỗi chèn | [atpg_scan_multifault.log](log/atpg_scan_multifault.log) |
-| LBIST Coverage & Aliasing | Khớp phần cứng LFSR/MISR, kiểm tra aliasing | [lbist_coverage.log](log/lbist_coverage.log), [lbist_aliasing.log](log/lbist_aliasing.log) |
-| LBIST (Verilog) | Signature chuẩn `0x28a9`, PASS | [lbist_verilog_golden.log](log/lbist_verilog_golden.log) |
+| ATPG (PODEM, seed 42) | 548/548 fault, coverage 100.00%, 33 pattern | [podem_atpg.log](log/podem_atpg.log) |
+| Mô phỏng ATPG Full-Scan (Generic) | **TOTAL=33 \| PASS=33 \| FAIL=0** | [atpg_scan_golden.log](log/atpg_scan_golden.log) |
+| Mô phỏng ATPG Full-Scan (Multi-fault) | **TOTAL=33 \| PASS=25 \| FAIL=8** | [atpg_scan_multifault.log](log/atpg_scan_multifault.log) |
+| Mô phỏng ATPG Full-Scan (SKY130 GLS) | **TOTAL=33 \| PASS=33 \| FAIL=0** | [sky130_gl_sim.log](log/sky130_gl_sim.log) |
+| Kiểm tra Aliasing MISR 16-bit (Python) | Golden `16'h1344`; 100 lỗi: 39 Detected, 61 Aliased/Masked | [lbist_aliasing.log](log/lbist_aliasing.log) |
+| LBIST Verilog (Golden vs. Faulty) | Golden `16'h28a9` vs. Faulty `16'h9177` | [lbist_verilog_golden.log](log/lbist_verilog_golden.log), [lbist_verilog_fault.log](log/lbist_verilog_fault.log) |
 | STA functional (10 ns) | Setup slack 7.284 ns, hold slack 0.197 ns | [sta_func.log](log/sta_func.log) |
 | STA scan shift (50 ns) | Setup slack 44.355 ns, hold slack 0.147 ns | [sta_scan.log](log/sta_scan.log) |
 
@@ -40,7 +38,7 @@ Project thực hành Design-for-Test (DFT) trên một ALU 8-bit có thanh ghi �
 File: [rtl/alu.v](rtl/alu.v), module `alu8`.
 
 | Port | Hướng | Độ rộng | Mô tả |
-|---|---|---|---|
+| :--- | :--- | :--- | :--- |
 | `clk` | input | 1 | Clock, cạnh lên |
 | `rst_n` | input | 1 | Reset bất đồng bộ, tích cực mức thấp |
 | `a`, `b` | input | 8 | Toán hạng |
@@ -49,7 +47,7 @@ File: [rtl/alu.v](rtl/alu.v), module `alu8`.
 | `zero` | output | 1 | Bằng 1 khi kết quả bằng 0 |
 
 | `op` | Phép toán | Biểu thức |
-|---|---|---|
+| :--- | :--- | :--- |
 | `000` | ADD | `a + b` |
 | `001` | SUB | `a - b` |
 | `010` | AND | `a & b` |
@@ -75,13 +73,9 @@ ALU gồm 1 bộ giải mã `op` dùng chung và 8 lát cắt 1 bit giống nhau
 
 ### 3.1. Bộ giải mã phép toán (`op_decoder`)
 
-![Bộ giải mã op](schematic/op_decoder.svg)
-
 Đổi 3 bit `op_r` thành các tín hiệu chọn `sel_*` và tín hiệu `sub`.
 
 ### 3.2. Lát cắt 1 bit (`alu_bit`)
-
-![Lát cắt 1 bit của ALU](schematic/alu_bit.svg)
 
 Mỗi lát gồm FF `a_r`, `b_r`, bộ cộng/trừ, các cổng logic, mux AND-OR và FF `y`.
 
@@ -202,18 +196,50 @@ iverilog -DFUNCTIONAL -DUNIT_DELAY="#1" \
 vvp sim_sky130_gl | tee log/sky130_gl_sim.log
 ```
 
+### Kiểm tra nhanh tổng hợp toàn bộ log
+
+```bash
+grep -E "Total gates|Total faults|Fault Coverage|SUMMARY:|Golden MISR|Tested faults|Signature" \
+  log/netlist_parse.log \
+  log/podem_atpg.log \
+  log/atpg_scan_golden.log \
+  log/atpg_scan_multifault.log \
+  log/lbist_aliasing.log \
+  log/lbist_verilog_golden.log \
+  log/lbist_verilog_fault.log \
+  log/sky130_gl_sim.log
+```
+
+Kết quả đầu ra thực tế:
+
+```text
+log/netlist_parse.log:Total gates: 227
+log/podem_atpg.log:Total gates:  227
+log/podem_atpg.log:Total faults: 548
+log/podem_atpg.log:Fault Coverage:          100.00%
+log/atpg_scan_golden.log:=== SUMMARY: TOTAL=33 | PASS=33 | FAIL=0 ===
+log/atpg_scan_multifault.log:=== SUMMARY: TOTAL=33 | PASS=25 | FAIL=8 ===
+log/lbist_aliasing.log:Golden MISR-16 Signature = 16'h1344
+log/lbist_aliasing.log:Tested faults: 100 | Detected: 39 | Aliased/Masked: 61
+log/lbist_verilog_golden.log:Signature = 16'h28a9
+log/lbist_verilog_fault.log:Signature = 16'h9177
+log/sky130_gl_sim.log:=== SUMMARY: TOTAL=33 | PASS=33 | FAIL=0 ===
+```
+
 ### Lưu ý khi chạy Gate-Level Simulation (SKY130)
+
 Khi biên dịch với cờ `-DUNIT_DELAY="#1"`, mọi cell Flip-Flop trong thư viện `sky130_fd_sc_hd` mất `1 ns` sau cạnh lên clock để cập nhật ngõ ra `Q`. Do đó trong `scan/tb_atpg_scan.v`, thời gian chờ lấy mẫu sau `@(posedge clk)` đã được nới từ `#1;` lên **`#3;`** để tránh xung đột sự kiện (event-scheduling race condition) và đảm bảo đạt **PASS=33 | FAIL=0**.
 
 ## 8. Mô phỏng lỗi stuck-at
 
 | Trường hợp | Số lỗi | LBIST signature | Kết quả ATPG Scan | Kết luận |
-|---|---|---|---|---|
-| Netlist chuẩn | 0 | `0x28a9` (PASS) | `PASS=33 \| FAIL=0` | Đạt chuẩn |
-| Một lỗi (`alu8_scan_stuck-at-0.v`) | 1 | `0xecdb` (FAIL) | Báo `MISMATCH` | Phát hiện được |
-| Nhiều lỗi (`alu8_scan_stuck-at-fault.v`) | 3 | `0x9177` (FAIL) | Báo `MISMATCH` | Phát hiện được |
+| :--- | :--- | :--- | :--- | :--- |
+| Netlist chuẩn | 0 | `16'h28a9` (PASS) | `TOTAL=33 \| PASS=33 \| FAIL=0` | Đạt chuẩn |
+| Một lỗi (`alu8_scan_stuck-at-0.v`) | 1 | `16'hecdb` (FAIL) | Báo `MISMATCH` | Phát hiện được |
+| Nhiều lỗi (`alu8_scan_stuck-at-fault.v`) | 3 | `16'h9177` (FAIL) | `TOTAL=33 \| PASS=25 \| FAIL=8` | Phát hiện được |
 
 ### Hạn chế còn tồn tại
+
 * **ATPG** vẫn chạy trên netlist trước scan, lỗi chỉ đặt trên net, chưa xét riêng từng nhánh fanout (stem vs. branch) và chưa mô hình hóa lỗi trên chân `SI`, `SE` của scan cell.
 * **STA** mới chạy ở một góc (corner `tt_025C_1v80`) và trước layout (ideal clock, chưa có ký sinh đường dây).
 
