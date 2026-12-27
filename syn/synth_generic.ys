@@ -1,0 +1,8 @@
+read_verilog rtl/alu.v
+hierarchy -check -top alu8
+proc; opt; fsm; opt; memory; opt
+techmap; opt
+abc -g AND,OR,XOR
+opt_clean
+write_verilog -noattr -noexpr syn/alu8_netlist.v
+stat

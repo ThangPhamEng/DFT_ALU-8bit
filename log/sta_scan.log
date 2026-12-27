@@ -1,0 +1,66 @@
+OpenSTA 3.1.0 1eb2e9b11d Copyright (c) 2026, Parallax Software, Inc.
+License GPLv3: GNU GPL version 3 <http://gnu.org/licenses/gpl.html>
+
+This is free software, and you are free to change and redistribute it
+under certain conditions; type `show_copying' for details. 
+This program comes with ABSOLUTELY NO WARRANTY; for details type `show_warranty'.
+================ SCAN SHIFT MODE ================
+Startpoint: scan_in[0] (input port clocked by clk)
+Endpoint: _256_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+   Delay     Time   Description
+-----------------------------------------------------------
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock network delay (ideal)
+   5.000    5.000 v input external delay
+   0.000    5.000 v scan_in[0] (in)
+   0.000    5.000 v _256_/SCD (sky130_fd_sc_hd__sdfrtp_1)
+            5.000   data arrival time
+
+  50.000   50.000   clock clk (rise edge)
+   0.000   50.000   clock network delay (ideal)
+  -0.250   49.750   clock uncertainty
+   0.000   49.750   clock reconvergence pessimism
+           49.750 ^ _256_/CLK (sky130_fd_sc_hd__sdfrtp_1)
+  -0.395   49.355   library setup time
+           49.355   data required time
+-----------------------------------------------------------
+           49.355   data required time
+           -5.000   data arrival time
+-----------------------------------------------------------
+           44.355   slack (MET)
+
+
+Warning 168: run_scan.tcl line 1, unknown field nets.
+Startpoint: _260_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: _264_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+     Cap     Slew    Delay     Time   Description
+---------------------------------------------------------------------------
+            0.000    0.000    0.000   clock clk (rise edge)
+                     0.000    0.000   clock network delay (ideal)
+            0.000    0.000    0.000 ^ _260_/CLK (sky130_fd_sc_hd__sdfrtp_1)
+   0.002    0.038    0.266    0.266 ^ _260_/Q (sky130_fd_sc_hd__sdfrtp_1)
+            0.038    0.000    0.266 ^ _264_/SCD (sky130_fd_sc_hd__sdfstp_2)
+                              0.266   data arrival time
+
+            0.000    0.000    0.000   clock clk (rise edge)
+                     0.000    0.000   clock network delay (ideal)
+                     0.250    0.250   clock uncertainty
+                     0.000    0.250   clock reconvergence pessimism
+                              0.250 ^ _264_/CLK (sky130_fd_sc_hd__sdfstp_2)
+                    -0.131    0.119   library hold time
+                              0.119   data required time
+---------------------------------------------------------------------------
+                              0.119   data required time
+                             -0.266   data arrival time
+---------------------------------------------------------------------------
+                              0.147   slack (MET)
+
+
+wns max 0.00
+tns max 0.00

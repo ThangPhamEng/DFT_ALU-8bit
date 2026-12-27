@@ -1,0 +1,7 @@
+VCD info: dumpfile log/scan_sim.vcd opened for output.
+=== SCAN CHAIN CONTINUITY CHECK ===
+PASS chain[0]: in=1010110 out=1010110
+PASS chain[1]: in=1010110 out=1010110
+PASS chain[2]: in=1010110 out=1010110
+PASS chain[3]: in=1010110 out=1010110
+ALL 4 SCAN CHAINS PASSED!

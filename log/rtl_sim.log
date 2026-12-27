@@ -1,0 +1,9 @@
+PASS op=000 a=15 b=0a y=1f zero=0
+PASS op=001 a=15 b=05 y=10 zero=0
+PASS op=010 a=f0 b=3c y=30 zero=0
+PASS op=011 a=f0 b=0f y=ff zero=0
+PASS op=100 a=aa b=55 y=ff zero=0
+PASS op=101 a=0f b=00 y=f0 zero=0
+PASS op=110 a=05 b=00 y=0a zero=0
+PASS op=111 a=0a b=00 y=05 zero=0
+PASS op=001 a=05 b=05 y=00 zero=1
