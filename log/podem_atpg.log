@@ -8,4 +8,4 @@ Generated Test Patterns: 33
 Detected Faults:         548 / 548
 Undetected/Aborted:      0
 Fault Coverage:          100.00%
-Exported 33 ATPG patterns -> dft/atpg_patterns.txt
+Exported 33 ATPG full-scan patterns -> dft/atpg_patterns.txt

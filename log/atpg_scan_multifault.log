@@ -1,36 +1,11 @@
 VCD info: dumpfile log/atpg_scan_sim.vcd opened for output.
-=== ATPG FULL SCAN TEST (SHIFT-IN -> CAPTURE -> SHIFT-OUT) ===
-PAT[00]: a=04 b=01 op=1 | y=00 zero=0 | scan_out_ch[3:0]=0010000 0000000 0000101 0010000
-PAT[01]: a=35 b=6f op=3 | y=00 zero=0 | scan_out_ch[3:0]=0010110 0001111 1011101 1000010
-PAT[02]: a=5d b=82 op=6 | y=00 zero=0 | scan_out_ch[3:0]=0011001 0000101 0011000 0011001
-PAT[03]: a=c9 b=10 op=7 | y=00 zero=0 | scan_out_ch[3:0]=1101001 0000001 1010011 0101100
-PAT[04]: a=40 b=8d op=4 | y=00 zero=0 | scan_out_ch[3:0]=0001101 0000000 0000100 0010011
-PAT[05]: a=13 b=d2 op=1 | y=00 zero=0 | scan_out_ch[3:0]=1100010 1110100 0011011 1000001
-PAT[06]: a=08 b=9d op=3 | y=00 zero=0 | scan_out_ch[3:0]=0000100 0100001 0000111 1001011
-PAT[07]: a=d6 b=35 op=6 | y=00 zero=0 | scan_out_ch[3:0]=0011101 0010011 0001110 0010100
-PAT[08]: a=64 b=0e op=4 | y=00 zero=0 | scan_out_ch[3:0]=1111101 1001100 0000000 0100010
-PAT[09]: a=95 b=cf op=7 | y=00 zero=0 | scan_out_ch[3:0]=1010111 0100101 1111101 0000111
-PAT[10]: a=02 b=21 op=7 | y=00 zero=0 | scan_out_ch[3:0]=0000001 0010011 0000101 0010000
-PAT[11]: a=75 b=9f op=5 | y=00 zero=0 | scan_out_ch[3:0]=0011101 0001100 0011111 0010011
-PAT[12]: a=49 b=7f op=0 | y=00 zero=0 | scan_out_ch[3:0]=1101110 0000110 1010110 0001010
-PAT[13]: a=91 b=72 op=7 | y=00 zero=0 | scan_out_ch[3:0]=1100011 0100111 0011011 0000100
-PAT[14]: a=ec b=3e op=7 | y=00 zero=0 | scan_out_ch[3:0]=0011101 0001111 0000011 0011110
-PAT[15]: a=ff b=9c op=1 | y=00 zero=0 | scan_out_ch[3:0]=0011100 0011000 0011011 0011111
-PAT[16]: a=99 b=f4 op=0 | y=00 zero=0 | scan_out_ch[3:0]=0000110 0100010 1111010 1001101
-PAT[17]: a=4e b=dc op=1 | y=00 zero=0 | scan_out_ch[3:0]=1111110 1010000 0000011 1001011
-PAT[18]: a=fb b=75 op=7 | y=00 zero=0 | scan_out_ch[3:0]=0001111 0111011 1111111 0101100
-PAT[19]: a=14 b=57 op=6 | y=00 zero=0 | scan_out_ch[3:0]=0010111 0000101 0001110 0010000
-PAT[20]: a=d4 b=4a op=3 | y=00 zero=0 | scan_out_ch[3:0]=1011010 0000101 0001001 0100110
-PAT[21]: a=d2 b=94 op=6 | y=00 zero=0 | scan_out_ch[3:0]=0001101 0010001 0001010 0010101
-PAT[22]: a=de b=62 op=4 | y=00 zero=0 | scan_out_ch[3:0]=0111011 1010110 0001000 0101100
-PAT[23]: a=ac b=ca op=0 | y=00 zero=0 | scan_out_ch[3:0]=1110010 1001100 0100000 0101111
-PAT[24]: a=b5 b=09 op=0 | y=00 zero=0 | scan_out_ch[3:0]=0010000 1101000 1111100 0100110
-PAT[25]: a=28 b=97 op=6 | y=00 zero=0 | scan_out_ch[3:0]=1100101 1001101 1100110 0101001
-PAT[26]: a=c7 b=5f op=5 | y=00 zero=0 | scan_out_ch[3:0]=0011111 0110100 0010111 0100110
-PAT[27]: a=59 b=23 op=6 | y=00 zero=0 | scan_out_ch[3:0]=1001001 0000111 0111100 0101000
-PAT[28]: a=9f b=91 op=5 | y=00 zero=0 | scan_out_ch[3:0]=0110001 0010000 1011111 0101101
-PAT[29]: a=57 b=5d op=4 | y=00 zero=0 | scan_out_ch[3:0]=0011111 0110000 0111110 0000010
-PAT[30]: a=f5 b=66 op=2 | y=00 zero=0 | scan_out_ch[3:0]=1011110 0001111 1011000 0000100
-PAT[31]: a=57 b=9c op=6 | y=00 zero=0 | scan_out_ch[3:0]=0011101 1110001 0111010 0000011
-PAT[32]: a=29 b=9d op=7 | y=00 zero=0 | scan_out_ch[3:0]=1100101 1001001 1010111 0101011
-=== COMPLETED 33 ATPG SCAN PATTERNS ===
+=== ATPG FULL SCAN TEST (SHIFT-IN -> CAPTURE -> CHECK -> SHIFT-OUT) ===
+MISMATCH PAT[06]: a=08 b=9d op=3 | exp y=af zero=0 | got y=00 zero=1
+MISMATCH PAT[07]: a=d6 b=35 op=6 | exp y=71 zero=0 | got y=00 zero=1
+MISMATCH PAT[10]: a=02 b=21 op=7 | exp y=b6 zero=0 | got y=96 zero=0
+MISMATCH PAT[11]: a=75 b=9f op=5 | exp y=0c zero=0 | got y=00 zero=1
+MISMATCH PAT[17]: a=4e b=dc op=1 | exp y=4a zero=0 | got y=5a zero=0
+MISMATCH PAT[20]: a=d4 b=4a op=3 | exp y=55 zero=0 | got y=00 zero=1
+MISMATCH PAT[26]: a=c7 b=5f op=5 | exp y=3f zero=0 | got y=00 zero=1
+MISMATCH PAT[27]: a=59 b=23 op=6 | exp y=dd zero=0 | got y=00 zero=1
+=== SUMMARY: TOTAL=33 | PASS=25 | FAIL=8 ===

@@ -16,15 +16,16 @@ def parse_netlist(filepath="syn/alu8_netlist.v"):
     with open(filepath, "r") as f:
         text = f.read()
 
-    # 1. Bắt tất cả Flip-Flop generic: \$_DFF_PN0_, \$_DFF_PN1_, \$_SDFF_..._
+    # 1. Bắt tất cả Flip-Flop generic
     dff_pattern = re.compile(
         r'\\?(\$_S?DFF_[A-Z0-9]+_)\s+(\S+)(?:\s*/\*[^*]*\*/)?\s*\(([^;]+)\);',
         re.DOTALL
     )
 
-    ppis = set()   # Ngõ ra Q của FF (Pseudo-Primary Inputs)
-    ppos = set()   # Ngõ vào D của FF (Pseudo-Primary Outputs)
+    ppis = set()
+    ppos = set()
     dffs = []
+    dff_d_map = {}  # Map tên net Q -> tên net D (để lấy đúng Golden Response)
 
     for m in dff_pattern.finditer(text):
         cell_type, inst_name, port_str = m.group(1), m.group(2), m.group(3)
@@ -35,9 +36,11 @@ def parse_netlist(filepath="syn/alu8_netlist.v"):
             ppis.add(q_net)
         if d_net:
             ppos.add(d_net)
+        if q_net and d_net:
+            dff_d_map[q_net] = d_net
         dffs.append((cell_type, inst_name, ports))
 
-    # 2. Bắt tất cả cổng logic tổ hợp: \$_AND_, \$_OR_, \$_XOR_, \$_NOT_
+    # 2. Bắt cổng logic tổ hợp
     gate_pattern = re.compile(
         r'\\?\$_(AND|OR|XOR|NOT)_\s+(\S+)(?:\s*/\*[^*]*\*/)?\s*\(([^;]+)\);',
         re.DOTALL
@@ -57,7 +60,7 @@ def parse_netlist(filepath="syn/alu8_netlist.v"):
             nets.add(out_net)
             nets.update(in_nets)
 
-    # 3. Thêm và BUNG BUS cho các Primary Inputs / Outputs của module alu8
+    # 3. Thêm và BUNG BUS cho các Primary Inputs / Outputs
     port_pattern = re.compile(
         r'^\s*(input|output)\s+(?:wire\s+|reg\s+)?(?:\[(\d+):(\d+)\]\s*)?([^;]+);',
         re.MULTILINE
@@ -81,16 +84,55 @@ def parse_netlist(filepath="syn/alu8_netlist.v"):
                 ppos.update(expanded)
             nets.update(expanded)
 
-    # 4. Sắp xếp gates theo thứ tự topological (từ PPI -> PPO)
     gates_sorted = topo_sort(gates, ppis)
 
     return {
         "gates": gates_sorted,
         "dffs": dffs,
+        "dff_d_map": dff_d_map,
         "ppis": sorted(ppis),
         "ppos": sorted(ppos),
         "nets": sorted(nets),
     }
+
+
+def extract_scan_chains(scan_verilog="scan/alu8_scan.v", num_chains=4):
+    """
+    Tự động đọc thứ tự nối chuỗi (SI -> Q -> SI -> ... -> scan_out)
+    từ file netlist đã chèn scan để đảm bảo ATPG dịch đúng bit vào đúng FF.
+    """
+    with open(scan_verilog, "r") as f:
+        text = f.read()
+
+    # Bắt các Flip-Flop đã chèn scan (SDFF / DFF có chân SI hoặc dùng assign/mux)
+    sdff_pattern = re.compile(
+        r'\b(\w*S?D?FF\w*)\s+(\S+)\s*\(([^;]+)\);',
+        re.DOTALL
+    )
+    si_to_q = {}
+    q_list = []
+
+    for m in sdff_pattern.finditer(text):
+        ports = dict(re.findall(r'\.(\w+)\(([^)]+)\)', m.group(3)))
+        si = ports.get("SI", ports.get("SCD", "")).strip()
+        q = ports.get("Q", "").strip()
+        if si and q:
+            si_to_q[si] = q
+            q_list.append(q)
+
+    chains = []
+    for c in range(num_chains):
+        chain = []
+        cur = f"scan_in[{c}]"
+        visited = set()
+        while cur in si_to_q and cur not in visited:
+            visited.add(cur)
+            nxt_q = si_to_q[cur]
+            chain.append(nxt_q)
+            cur = nxt_q
+        chains.append(chain)
+
+    return chains
 
 
 def topo_sort(gates, primary_inputs):
@@ -117,7 +159,6 @@ def topo_sort(gates, primary_inputs):
 
 
 def parse_yosys_netlist(filepath="syn/alu8_netlist.v"):
-    """Wrapper trả về tuple (gates_tuples, ppis, ppos) cho fault_sim.py & podem_atpg.py"""
     data = parse_netlist(filepath)
     gates_tuples = [(g.gtype, g.inputs, g.output) for g in data["gates"]]
     return gates_tuples, data["ppis"], data["ppos"]
@@ -130,3 +171,7 @@ if __name__ == "__main__":
     print(f"Total PPIs:  {len(data['ppis'])}")
     print(f"Total PPOs:  {len(data['ppos'])}")
     print(f"Total nets:  {len(data['nets'])}")
+    print(f"Sample DFF Q->D map (first 6): {list(data['dff_d_map'].items())[:6]}")
+    chains = extract_scan_chains("scan/alu8_scan.v", num_chains=4)
+    for i, ch in enumerate(chains):
+        print(f"Scan Chain {i} (len={len(ch)}): {ch}")

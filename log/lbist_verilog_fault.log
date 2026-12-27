@@ -1,0 +1,4 @@
+VCD info: dumpfile log/lbist_sim.vcd opened for output.
+=== LBIST RESULT ===
+Signature = 16'h9177
+STATUS    = FAIL (signature mismatch!)

@@ -1,0 +1,3 @@
+Golden MISR-16 Signature = 16'h1344
+Tested faults: 100 | Detected: 39 | Aliased/Masked: 61
+Theoretical aliasing probability (16-bit MISR): 0.000015

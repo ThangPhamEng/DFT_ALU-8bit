@@ -12,7 +12,7 @@ module tb_atpg_scan;
     reg  [3:0] scan_in;
     wire [3:0] scan_out;
 
-    localparam CHAIN_LEN = 7; // 28 Flip-Flops / 4 scan chains
+    localparam CHAIN_LEN = 7;
 
     alu8 dut (
         .clk(clk),
@@ -31,20 +31,24 @@ module tb_atpg_scan;
     always #5 clk = ~clk;
 
     integer fd, rc, pat_idx, cyc;
+    integer pass_cnt, fail_cnt;
     reg [7:0] a_vec, b_vec, y_exp;
     reg [2:0] op_vec;
     reg       zero_exp;
+    reg [6:0] ch_in [0:3];
     reg [6:0] captured_chain [0:3];
-    reg [8*128-1:0] line;
+    reg [8*256-1:0] line;
 
     initial begin
         $dumpfile("log/atpg_scan_sim.vcd");
         $dumpvars(0, tb_atpg_scan);
 
-        rst_n   = 0;
-        scan_en = 0;
-        scan_in = 4'b0000;
+        rst_n    = 0;
+        scan_en  = 0;
+        scan_in  = 4'b0000;
         a = 0; b = 0; op = 0;
+        pass_cnt = 0;
+        fail_cnt = 0;
         #20 rst_n = 1;
 
         fd = $fopen("dft/atpg_patterns.txt", "r");
@@ -55,16 +59,21 @@ module tb_atpg_scan;
 
         rc = $fgets(line, fd); // Bỏ dòng comment header
         pat_idx = 0;
-        $display("=== ATPG FULL SCAN TEST (SHIFT-IN -> CAPTURE -> SHIFT-OUT) ===");
+        $display("=== ATPG FULL SCAN TEST (SHIFT-IN -> CAPTURE -> CHECK -> SHIFT-OUT) ===");
 
         while (!$feof(fd)) begin
-            rc = $fscanf(fd, "%h %h %h %h %b\n", a_vec, b_vec, op_vec, y_exp, zero_exp);
-            if (rc == 5) begin
-                // PHA 1: SHIFT-IN
+            rc = $fscanf(fd, "%h %h %h %b %b %b %b %h %b\n",
+                         a_vec, b_vec, op_vec,
+                         ch_in[0], ch_in[1], ch_in[2], ch_in[3],
+                         y_exp, zero_exp);
+            if (rc == 9) begin
+                // PHA 1: SHIFT-IN đúng 28-bit pattern của ATPG
+                @(negedge clk);
                 scan_en = 1'b1;
                 for (cyc = 0; cyc < CHAIN_LEN; cyc = cyc + 1) begin
-                    scan_in = {cyc[0], ~cyc[0], cyc[0], ~cyc[0]};
+                    scan_in = {ch_in[3][cyc], ch_in[2][cyc], ch_in[1][cyc], ch_in[0][cyc]};
                     @(posedge clk);
+                    @(negedge clk);
                 end
 
                 // PHA 2: CAPTURE
@@ -73,7 +82,16 @@ module tb_atpg_scan;
                 b  = b_vec;
                 op = op_vec;
                 @(posedge clk);
-                @(posedge clk);
+                #3;
+
+                // Tự động kiểm tra đáp ứng mong đợi
+                if (y === y_exp && zero === zero_exp) begin
+                    pass_cnt = pass_cnt + 1;
+                end else begin
+                    fail_cnt = fail_cnt + 1;
+                    $display("MISMATCH PAT[%02d]: a=%02h b=%02h op=%01h | exp y=%02h zero=%b | got y=%02h zero=%b",
+                             pat_idx, a_vec, b_vec, op_vec, y_exp, zero_exp, y, zero);
+                end
 
                 // PHA 3: SHIFT-OUT
                 scan_en = 1'b1;
@@ -86,15 +104,12 @@ module tb_atpg_scan;
                     @(posedge clk);
                 end
 
-                $display("PAT[%02d]: a=%02h b=%02h op=%01h | y=%02h zero=%b | scan_out_ch[3:0]=%b %b %b %b",
-                         pat_idx, a_vec, b_vec, op_vec, y, zero,
-                         captured_chain[3], captured_chain[2], captured_chain[1], captured_chain[0]);
                 pat_idx = pat_idx + 1;
             end
         end
 
         $fclose(fd);
-        $display("=== COMPLETED %0d ATPG SCAN PATTERNS ===", pat_idx);
+        $display("=== SUMMARY: TOTAL=%0d | PASS=%0d | FAIL=%0d ===", pat_idx, pass_cnt, fail_cnt);
         $finish;
     end
 endmodule

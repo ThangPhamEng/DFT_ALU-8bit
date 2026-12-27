@@ -1,0 +1,3 @@
+VCD info: dumpfile log/atpg_scan_sim.vcd opened for output.
+=== ATPG FULL SCAN TEST (SHIFT-IN -> CAPTURE -> CHECK -> SHIFT-OUT) ===
+=== SUMMARY: TOTAL=33 | PASS=33 | FAIL=0 ===

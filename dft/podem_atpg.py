@@ -1,5 +1,5 @@
 import random
-from netlist_parser import parse_yosys_netlist
+from netlist_parser import parse_netlist, extract_scan_chains
 from fault_sim import build_fault_list, fault_simulate_pattern, simulate_circuit
 
 SEED = 42
@@ -165,7 +165,7 @@ class PodemATPG:
         }
 
 
-def bits_to_hex(pat, prefix, width):
+def bits_to_int(pat, prefix, width):
     val = 0
     for i in range(width):
         if pat.get(f"{prefix}[{i}]", 0) == 1:
@@ -173,30 +173,58 @@ def bits_to_hex(pat, prefix, width):
     return val
 
 
-def export_patterns_for_tb(patterns, gates, pis, pos, out_file="dft/atpg_patterns.txt"):
+def export_patterns_for_tb(patterns, gates, dff_d_map, chains, out_file="dft/atpg_patterns.txt"):
+    """
+    Xuất đầy đủ:
+      a_hex b_hex op_hex ch0_bin ch1_bin ch2_bin ch3_bin y_exp_hex zero_exp
+    - ch0..ch3: bit cần nạp vào scan_in[3:0] (đảo ngược để FF đầu tiên nằm đúng cuối chuỗi sau 7 nhịp dịch).
+    - y_exp, zero_exp: lấy TỪ NGÕ VÀO D của FF (alu_out[i] / PPO), KHÔNG lấy từ ngõ ra Q (PPI).
+    """
     with open(out_file, "w") as f:
-        f.write("# a(8b) b(8b) op(3b) y_exp(8b) zero_exp(1b)\n")
+        f.write("# a(8b) b(8b) op(3b) ch0(7b) ch1(7b) ch2(7b) ch3(7b) y_exp(8b) zero_exp(1b)\n")
         for pat in patterns:
             env = simulate_circuit(gates, pat, fault=None)
-            a_val = bits_to_hex(pat, "a", 8)
-            b_val = bits_to_hex(pat, "b", 8)
-            op_val = bits_to_hex(pat, "op", 3)
+            a_val = bits_to_int(pat, "a", 8)
+            b_val = bits_to_int(pat, "b", 8)
+            op_val = bits_to_int(pat, "op", 3)
 
+            # Đóng gói đúng 4 chuỗi scan chain (nếu netlist chưa parse được SI->Q thì pad 0)
+            ch_strs = []
+            for ch in chains:
+                # Đảo thứ tự để bit cuối cùng được đẩy vào trước khi Shift-In
+                bits = "".join(str(int(pat.get(q_net, 0))) for q_net in ch)
+                bits = bits.ljust(7, "0")[:7]
+                ch_strs.append(bits)
+
+            # Lấy Golden Response từ ngõ vào D của FF y[i] và zero
             y_exp = 0
             for i in range(8):
-                bit = env.get(f"y[{i}]", env.get(f"alu_out[{i}]", 0))
+                q_name = f"y[{i}]"
+                d_name = dff_d_map.get(q_name, f"alu_out[{i}]")
+                bit = env.get(d_name, 0)
                 if bit == 1:
                     y_exp |= (1 << i)
-            zero_exp = env.get("zero", 0)
+
+            zero_d = dff_d_map.get("zero", "zero_next")
+            zero_exp = env.get(zero_d, 0)
             if zero_exp is None:
                 zero_exp = 0
 
-            f.write(f"{a_val:02x} {b_val:02x} {op_val:x} {y_exp:02x} {int(zero_exp)}\n")
-    print(f"Exported {len(patterns)} ATPG patterns -> {out_file}")
+            f.write(
+                f"{a_val:02x} {b_val:02x} {op_val:x} "
+                f"{ch_strs[0]} {ch_strs[1]} {ch_strs[2]} {ch_strs[3]} "
+                f"{y_exp:02x} {int(zero_exp)}\n"
+            )
+    print(f"Exported {len(patterns)} ATPG full-scan patterns -> {out_file}")
 
 
 def main():
-    gates, pis, pos = parse_yosys_netlist("syn/alu8_netlist.v")
+    data = parse_netlist("syn/alu8_netlist.v")
+    gates = [(g.gtype, g.inputs, g.output) for g in data["gates"]]
+    pis = data["ppis"]
+    pos = data["ppos"]
+    dff_d_map = data["dff_d_map"]
+    chains = extract_scan_chains("scan/alu8_scan.v", num_chains=4)
     faults = build_fault_list(gates, pis)
 
     print(f"Total gates:  {len(gates)}")
@@ -228,7 +256,7 @@ def main():
     print(f"Undetected/Aborted:      {len(undetected)}")
     print(f"Fault Coverage:          {coverage:.2f}%")
 
-    export_patterns_for_tb(patterns, gates, pis, pos, "dft/atpg_patterns.txt")
+    export_patterns_for_tb(patterns, gates, dff_d_map, chains, "dft/atpg_patterns.txt")
 
 
 if __name__ == "__main__":
