@@ -57,21 +57,29 @@ def parse_netlist(filepath="syn/alu8_netlist.v"):
             nets.add(out_net)
             nets.update(in_nets)
 
-    # 3. Thêm các Primary Inputs / Outputs của module alu8 (nếu có)
-    pi_matches = re.findall(r'^\s*input\s+(?:\[[^\]]+\]\s*)?([^;]+);', text, re.MULTILINE)
-    for item in pi_matches:
-        for name in item.split(","):
-            n = name.strip()
-            if n not in ("clk", "rst_n"):
-                ppis.add(n)
-                nets.add(n)
+    # 3. Thêm và BUNG BUS cho các Primary Inputs / Outputs của module alu8
+    port_pattern = re.compile(
+        r'^\s*(input|output)\s+(?:wire\s+|reg\s+)?(?:\[(\d+):(\d+)\]\s*)?([^;]+);',
+        re.MULTILINE
+    )
+    for direction, msb, lsb, names_str in port_pattern.findall(text):
+        for raw_name in names_str.split(","):
+            name = raw_name.strip()
+            if not name or (direction == "input" and name in ("clk", "rst_n")):
+                continue
 
-    po_matches = re.findall(r'^\s*output\s+(?:\[[^\]]+\]\s*)?([^;]+);', text, re.MULTILINE)
-    for item in po_matches:
-        for name in item.split(","):
-            n = name.strip()
-            ppos.add(n)
-            nets.add(n)
+            if msb != "" and lsb != "":
+                hi, lo = int(msb), int(lsb)
+                step = 1 if hi >= lo else -1
+                expanded = [f"{name}[{i}]" for i in range(lo, hi + step, step)]
+            else:
+                expanded = [name]
+
+            if direction == "input":
+                ppis.update(expanded)
+            else:
+                ppos.update(expanded)
+            nets.update(expanded)
 
     # 4. Sắp xếp gates theo thứ tự topological (từ PPI -> PPO)
     gates_sorted = topo_sort(gates, ppis)
@@ -109,7 +117,7 @@ def topo_sort(gates, primary_inputs):
 
 
 def parse_yosys_netlist(filepath="syn/alu8_netlist.v"):
-    """Wrapper trả về đúng định dạng tuple (gates, ppis, ppos) cho fault_sim.py & podem_atpg.py"""
+    """Wrapper trả về tuple (gates_tuples, ppis, ppos) cho fault_sim.py & podem_atpg.py"""
     data = parse_netlist(filepath)
     gates_tuples = [(g.gtype, g.inputs, g.output) for g in data["gates"]]
     return gates_tuples, data["ppis"], data["ppos"]

@@ -1,163 +1,235 @@
 import random
 from netlist_parser import parse_yosys_netlist
-from fault_sim import build_fault_list, simulate
+from fault_sim import build_fault_list, fault_simulate_pattern, simulate_circuit
 
-def inv5(v):
-    return {0: 1, 1: 0, 'X': 'X', 'D': 'DB', 'DB': 'D'}[v]
+SEED = 42
+INV_5 = {'0': '1', '1': '0', 'X': 'X', 'D': 'B', 'B': 'D'}
 
-def and5(a, b):
-    if a == 0 or b == 0: return 0
-    if a == 1: return b
-    if b == 1: return a
-    if a == b: return a
-    if {a, b} == {'D', 'DB'}: return 0
-    return 'X'
 
-def or5(a, b):
-    if a == 1 or b == 1: return 1
-    if a == 0: return b
-    if b == 0: return a
-    if a == b: return a
-    if {a, b} == {'D', 'DB'}: return 1
-    return 'X'
+def eval_gate_5(gtype, ins):
+    if gtype == "NOT":
+        return INV_5[ins[0]]
+    a, b = ins[0], ins[1]
+    if gtype == "AND":
+        if '0' in (a, b):
+            return '0'
+        if '1' == a:
+            return b
+        if '1' == b:
+            return a
+        if a == b:
+            return a
+        if {a, b} == {'D', 'B'}:
+            return '0'
+        return 'X'
+    elif gtype == "OR":
+        if '1' in (a, b):
+            return '1'
+        if '0' == a:
+            return b
+        if '0' == b:
+            return a
+        if a == b:
+            return a
+        if {a, b} == {'D', 'B'}:
+            return '1'
+        return 'X'
+    elif gtype == "XOR":
+        if 'X' in (a, b):
+            return 'X'
+        if a == '0':
+            return b
+        if b == '0':
+            return a
+        if a == '1':
+            return INV_5[b]
+        if b == '1':
+            return INV_5[a]
+        return '0' if a == b else '1'
+    raise ValueError(f"Unsupported gate type: {gtype}")
 
-def xor5(a, b):
-    if 'X' in (a, b): return 'X'
-    if a == 0: return b
-    if b == 0: return a
-    if a == 1: return inv5(b)
-    if b == 1: return inv5(a)
-    if a == b: return 0
-    return 1
-
-def eval5(gtype, ins):
-    if gtype == "NOT": return inv5(ins[0])
-    if gtype == "AND": return and5(ins[0], ins[1])
-    if gtype == "OR":  return or5(ins[0], ins[1])
-    if gtype == "XOR": return xor5(ins[0], ins[1])
-    raise ValueError(gtype)
 
 class PodemATPG:
-    def __init__(self, gates, pis, pos, max_backtracks=50):
+    def __init__(self, gates, pis, pos, max_backtracks=50, seed=SEED):
         self.gates = gates
         self.pis = pis
         self.pos = pos
-        self.driver = {out: (gt, ins) for gt, ins, out in gates}
         self.max_backtracks = max_backtracks
-        self.backtracks = 0
+        self.rng = random.Random(seed)
+        self.drivers = {out: (gtype, ins) for gtype, ins, out in gates}
+
+    def _get5(self, env, net):
+        if net == "1'b0":
+            return '0'
+        if net == "1'b1":
+            return '1'
+        return env.get(net, 'X')
 
     def imply(self, pi_assign, fault):
-        fnet, fval = fault
-        vals = dict(pi_assign)
-        if fnet in vals and vals[fnet] != 'X':
-            if fval == 0 and vals[fnet] == 1: vals[fnet] = 'D'
-            elif fval == 1 and vals[fnet] == 0: vals[fnet] = 'DB'
-        for gt, ins, out in self.gates:
-            v = eval5(gt, [vals.get(i, 'X') for i in ins])
-            if out == fnet and v != 'X':
-                if fval == 0 and v == 1: v = 'D'
-                elif fval == 1 and v == 0: v = 'DB'
-            vals[out] = v
-        return vals
+        f_net, f_val = fault
+        env = {pi: pi_assign.get(pi, 'X') for pi in self.pis}
 
-    def d_frontier(self, vals):
-        return [
-            (gt, ins, out)
-            for gt, ins, out in self.gates
-            if vals.get(out, 'X') == 'X' and any(vals.get(i) in ('D', 'DB') for i in ins)
-        ]
+        if f_net in env:
+            if env[f_net] == '1' and f_val == 0:
+                env[f_net] = 'D'
+            elif env[f_net] == '0' and f_val == 1:
+                env[f_net] = 'B'
 
-    def objective(self, vals, fault):
-        fnet, fval = fault
-        if vals.get(fnet, 'X') == 'X':
-            return fnet, 1 - fval
-        df = self.d_frontier(vals)
-        if not df:
+        for gtype, ins, out in self.gates:
+            vals = [self._get5(env, n) for n in ins]
+            res = eval_gate_5(gtype, vals)
+            if out == f_net:
+                if res == '1' and f_val == 0:
+                    res = 'D'
+                elif res == '0' and f_val == 1:
+                    res = 'B'
+            env[out] = res
+        return env
+
+    def objective(self, env, fault):
+        f_net, f_val = fault
+        cur = self._get5(env, f_net)
+        if cur == 'X':
+            return f_net, ('1' if f_val == 0 else '0')
+        if cur not in ('D', 'B'):
             return None, None
-        gt, ins, _ = df[0]
-        nc = 1 if gt == "AND" else 0
-        for i in ins:
-            if vals.get(i, 'X') == 'X':
-                return i, nc
+
+        for gtype, ins, out in self.gates:
+            if self._get5(env, out) != 'X':
+                continue
+            in_vals = [self._get5(env, n) for n in ins]
+            if any(v in ('D', 'B') for v in in_vals):
+                non_ctrl = '1' if gtype == "AND" else '0'
+                for n, v in zip(ins, in_vals):
+                    if v == 'X':
+                        return n, non_ctrl
         return None, None
 
-    def backtrace(self, net, val, vals):
-        cur, cur_v = net, val
+    def backtrace(self, net, target_val, env):
+        val = target_val
+        cur = net
         visited = set()
-        while cur not in self.pis and cur in self.driver and cur not in visited:
+        while cur not in self.pis and cur in self.drivers and cur not in visited:
             visited.add(cur)
-            gt, ins = self.driver[cur]
-            if gt == "NOT":
-                cur_v = 1 - cur_v
-            nxt = next((i for i in ins if vals.get(i, 'X') == 'X'), ins[0])
-            cur = nxt
-        return cur, cur_v
+            gtype, ins = self.drivers[cur]
+            if gtype == "NOT":
+                val = '1' if val == '0' else '0'
+            next_net = None
+            for n in ins:
+                if self._get5(env, n) == 'X':
+                    next_net = n
+                    break
+            if next_net is None:
+                break
+            cur = next_net
+        return cur, val
 
-    def solve(self, fault):
-        self.backtracks = 0
-        pi_assign = {p: 'X' for p in self.pis}
-        if not self._podem(pi_assign, fault):
+    def _podem_rec(self, pi_assign, fault):
+        env = self.imply(pi_assign, fault)
+        if any(self._get5(env, po) in ('D', 'B') for po in self.pos):
+            return pi_assign
+        if self.backtracks >= self.max_backtracks:
             return None
-        return {p: (random.randint(0, 1) if v == 'X' else v) for p, v in pi_assign.items()}
 
-    def _podem(self, pi_assign, fault):
-        if self.backtracks > self.max_backtracks:
-            return False
-        vals = self.imply(pi_assign, fault)
-        if any(vals.get(po) in ('D', 'DB') for po in self.pos):
-            return True
-        if vals.get(fault[0], 'X') != 'X' and not self.d_frontier(vals):
-            return False
-        obj_net, obj_val = self.objective(vals, fault)
+        obj_net, obj_val = self.objective(env, fault)
         if obj_net is None:
-            return False
-        pi, val = self.backtrace(obj_net, obj_val, vals)
-        if pi not in pi_assign or pi_assign[pi] != 'X':
-            return False
-        for try_v in (val, 1 - val):
-            pi_assign[pi] = try_v
-            if self._podem(pi_assign, fault):
-                return True
-            self.backtracks += 1
+            return None
+
+        pi, pi_val = self.backtrace(obj_net, obj_val, env)
+        if pi not in self.pis:
+            return None
+
+        pi_assign[pi] = pi_val
+        res = self._podem_rec(pi_assign, fault)
+        if res is not None:
+            return res
+
+        self.backtracks += 1
+        pi_assign[pi] = '1' if pi_val == '0' else '0'
+        res = self._podem_rec(pi_assign, fault)
+        if res is not None:
+            return res
+
         pi_assign[pi] = 'X'
-        return False
+        return None
+
+    def generate_pattern(self, fault):
+        self.backtracks = 0
+        pi_assign = {pi: 'X' for pi in self.pis}
+        res = self._podem_rec(pi_assign, fault)
+        if res is None:
+            return None
+        return {
+            pi: (self.rng.randint(0, 1) if v == 'X' else int(v))
+            for pi, v in res.items()
+        }
+
+
+def bits_to_hex(pat, prefix, width):
+    val = 0
+    for i in range(width):
+        if pat.get(f"{prefix}[{i}]", 0) == 1:
+            val |= (1 << i)
+    return val
+
+
+def export_patterns_for_tb(patterns, gates, pis, pos, out_file="dft/atpg_patterns.txt"):
+    with open(out_file, "w") as f:
+        f.write("# a(8b) b(8b) op(3b) y_exp(8b) zero_exp(1b)\n")
+        for pat in patterns:
+            env = simulate_circuit(gates, pat, fault=None)
+            a_val = bits_to_hex(pat, "a", 8)
+            b_val = bits_to_hex(pat, "b", 8)
+            op_val = bits_to_hex(pat, "op", 3)
+
+            y_exp = 0
+            for i in range(8):
+                bit = env.get(f"y[{i}]", env.get(f"alu_out[{i}]", 0))
+                if bit == 1:
+                    y_exp |= (1 << i)
+            zero_exp = env.get("zero", 0)
+            if zero_exp is None:
+                zero_exp = 0
+
+            f.write(f"{a_val:02x} {b_val:02x} {op_val:x} {y_exp:02x} {int(zero_exp)}\n")
+    print(f"Exported {len(patterns)} ATPG patterns -> {out_file}")
+
 
 def main():
     gates, pis, pos = parse_yosys_netlist("syn/alu8_netlist.v")
     faults = build_fault_list(gates, pis)
-    atpg = PodemATPG(gates, pis, pos)
-
-    detected = set()
-    patterns = []
-    aborted = 0
 
     print(f"Total gates:  {len(gates)}")
     print(f"Total PPIs:   {len(pis)}")
     print(f"Total PPOs:   {len(pos)}")
     print(f"Total faults: {len(faults)}")
+    print(f"Random seed:  {SEED}")
     print("-" * 40)
 
-    for f in faults:
-        if f in detected:
+    atpg = PodemATPG(gates, pis, pos, seed=SEED)
+    undetected = set(faults)
+    patterns = []
+
+    for fault in list(faults):
+        if fault not in undetected:
             continue
-        pat = atpg.solve(f)
+        pat = atpg.generate_pattern(fault)
         if pat is None:
-            aborted += 1
             continue
         patterns.append(pat)
-        good = simulate(gates, pat)
-        for cand in faults:
-            if cand in detected:
-                continue
-            bad = simulate(gates, pat, fault=cand)
-            if any(good.get(po, 0) != bad.get(po, 0) for po in pos):
-                detected.add(cand)
+        detected_now = fault_simulate_pattern(gates, pat, pos, undetected)
+        undetected -= detected_now
 
-    fc = (100.0 * len(detected) / len(faults)) if faults else 0.0
+    detected_count = len(faults) - len(undetected)
+    coverage = (detected_count / len(faults) * 100.0) if faults else 0.0
+
     print(f"Generated Test Patterns: {len(patterns)}")
-    print(f"Detected Faults:         {len(detected)} / {len(faults)}")
-    print(f"Undetected/Aborted:      {aborted}")
-    print(f"Fault Coverage:          {fc:.2f}%")
+    print(f"Detected Faults:         {detected_count} / {len(faults)}")
+    print(f"Undetected/Aborted:      {len(undetected)}")
+    print(f"Fault Coverage:          {coverage:.2f}%")
+
+    export_patterns_for_tb(patterns, gates, pis, pos, "dft/atpg_patterns.txt")
+
 
 if __name__ == "__main__":
     main()
